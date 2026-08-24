@@ -1,0 +1,17 @@
+target/
+*.class
+*.jar
+
+# Generated artefacts. A tablebase is a few megabytes and is rebuilt in seconds;
+# a book is rebuilt from self-play. Neither belongs in the history.
+*.tb
+*.book
+*.tablebase
+
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
