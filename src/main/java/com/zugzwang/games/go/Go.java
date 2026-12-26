@@ -83,6 +83,9 @@ public final class Go implements Game<Integer> {
         if (size < 2 || size > 25) {
             throw new IllegalArgumentException("board size " + size + " is not a Go board");
         }
+        if (!Double.isFinite(komi)) {
+            throw new IllegalArgumentException("komi must be a finite number");
+        }
         this.size = size;
         this.points = size * size;
         this.komi = komi;

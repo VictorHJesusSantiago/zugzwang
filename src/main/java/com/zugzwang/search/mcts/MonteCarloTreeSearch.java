@@ -10,6 +10,7 @@ import com.zugzwang.search.SearchResult;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
@@ -46,6 +47,8 @@ import java.util.function.Consumer;
  * @param <M> the move type
  */
 public final class MonteCarloTreeSearch<M> implements Engine<M> {
+
+    private static final long DEFAULT_TIME_BUDGET_MILLIS = 1_000;
 
     private final Options options;
     private final Random random;
@@ -145,16 +148,19 @@ public final class MonteCarloTreeSearch<M> implements Engine<M> {
             root = new Node<>(null, null, game.sideToMove(), game.hash(), moves);
         }
 
-        long deadline = limits.millis() == Long.MAX_VALUE
-                ? Long.MAX_VALUE
-                : started + limits.millis() * 1_000_000L;
-        long budget = limits.nodes() == Long.MAX_VALUE && limits.depth() < SearchLimits.MAX_DEPTH
-                ? Long.MAX_VALUE
-                : limits.nodes();
+        long budget = limits.nodes();
+        long timeBudgetMillis = limits.millis();
+        // A fixed tree depth is not a playout budget. Use the CLI's default when
+        // neither a time budget nor a playout count was supplied.
+        if (budget == Long.MAX_VALUE && timeBudgetMillis == Long.MAX_VALUE) {
+            timeBudgetMillis = DEFAULT_TIME_BUDGET_MILLIS;
+        }
+        long timeBudgetNanos = TimeUnit.MILLISECONDS.toNanos(timeBudgetMillis);
 
         List<M> amaf = new ArrayList<>();
 
-        while (playouts < budget && System.nanoTime() < deadline) {
+        while (playouts < budget && (timeBudgetNanos == Long.MAX_VALUE
+                || System.nanoTime() - started < timeBudgetNanos)) {
             playouts++;
             amaf.clear();
 

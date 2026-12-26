@@ -8,6 +8,7 @@ import com.zugzwang.search.SearchResult;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Unpruned negamax. Correct, slow, and the reference every other search here is measured
@@ -25,6 +26,9 @@ import java.util.List;
 public final class Minimax<M> implements Engine<M> {
 
     private long nodes;
+    private long started;
+    private long nodeLimit;
+    private long timeLimitNanos;
 
     @Override
     public String name() {
@@ -33,8 +37,10 @@ public final class Minimax<M> implements Engine<M> {
 
     @Override
     public SearchResult<M> search(Game<M> game, SearchLimits limits) {
-        long started = System.nanoTime();
+        started = System.nanoTime();
         nodes = 0;
+        nodeLimit = limits.nodes();
+        timeLimitNanos = TimeUnit.MILLISECONDS.toNanos(limits.millis());
 
         List<M> moves = game.legalMoves();
         if (moves.isEmpty()) {
@@ -43,15 +49,40 @@ public final class Minimax<M> implements Engine<M> {
                     0, 0, 0, List.of(), name());
         }
 
+        boolean budgeted = nodeLimit != Long.MAX_VALUE || limits.millis() != Long.MAX_VALUE;
+        var best = new SearchResult<>(moves.get(0), 0, 0, 0, 0,
+                List.of(moves.get(0)), name());
+
+        // Return the last complete depth when a budget runs out. Depth-only searches
+        // keep the original node counts used to compare the reference to alpha-beta.
+        for (int depth = budgeted ? 1 : limits.depth(); depth <= limits.depth(); depth++) {
+            try {
+                best = searchDepth(game, moves, depth);
+            } catch (BudgetExhausted stop) {
+                break;
+            }
+        }
+
+        long millis = Math.max(1, (System.nanoTime() - started) / 1_000_000);
+        return new SearchResult<>(best.bestMove(), best.score(), best.depth(), nodes,
+                millis, best.principalVariation(), name());
+    }
+
+    private SearchResult<M> searchDepth(Game<M> game, List<M> moves, int depth) {
         M bestMove = null;
         int best = -SearchResult.INFINITY;
         List<M> bestLine = List.of();
 
         for (M move : moves) {
+            checkBudget();
             List<M> line = new ArrayList<>();
             game.play(move);
-            int score = -negamax(game, limits.depth() - 1, 1, line);
-            game.undo();
+            int score;
+            try {
+                score = -negamax(game, depth - 1, 1, line);
+            } finally {
+                game.undo();
+            }
 
             if (score > best) {
                 best = score;
@@ -61,11 +92,11 @@ public final class Minimax<M> implements Engine<M> {
             }
         }
 
-        long millis = Math.max(1, (System.nanoTime() - started) / 1_000_000);
-        return new SearchResult<>(bestMove, best, limits.depth(), nodes, millis, bestLine, name());
+        return new SearchResult<>(bestMove, best, depth, nodes, 0, bestLine, name());
     }
 
     private int negamax(Game<M> game, int depth, int ply, List<M> line) {
+        checkBudget();
         nodes++;
 
         Outcome outcome = game.outcome();
@@ -78,10 +109,15 @@ public final class Minimax<M> implements Engine<M> {
 
         int best = -SearchResult.INFINITY;
         for (M move : game.legalMoves()) {
+            checkBudget();
             List<M> child = new ArrayList<>();
             game.play(move);
-            int score = -negamax(game, depth - 1, ply + 1, child);
-            game.undo();
+            int score;
+            try {
+                score = -negamax(game, depth - 1, ply + 1, child);
+            } finally {
+                game.undo();
+            }
 
             if (score > best) {
                 best = score;
@@ -91,6 +127,19 @@ public final class Minimax<M> implements Engine<M> {
             }
         }
         return best;
+    }
+
+    private void checkBudget() {
+        if (nodes >= nodeLimit || timeLimitNanos != Long.MAX_VALUE
+                && System.nanoTime() - started >= timeLimitNanos) {
+            throw new BudgetExhausted();
+        }
+    }
+
+    private static final class BudgetExhausted extends RuntimeException {
+        BudgetExhausted() {
+            super(null, null, false, false);
+        }
     }
 
     public long nodes() {

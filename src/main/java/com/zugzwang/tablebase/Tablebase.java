@@ -30,6 +30,8 @@ public final class Tablebase {
 
     private static final int MAGIC = 0x5A5A_7442;
     private static final int FORMAT_VERSION = 1;
+    private static final int MAX_ENTRIES = 10_000_000;
+    private static final long MAX_FILE_BYTES = 64L * 1024 * 1024;
 
     private final String domainName;
     private final byte[] values;
@@ -141,6 +143,9 @@ public final class Tablebase {
     }
 
     public static Tablebase load(Path path) throws IOException {
+        if (Files.size(path) > MAX_FILE_BYTES) {
+            throw new IOException(path + " exceeds the 64 MiB tablebase-file limit");
+        }
         try (InputStream raw = Files.newInputStream(path);
              DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
 
@@ -154,13 +159,27 @@ public final class Tablebase {
             }
 
             String name = in.readUTF();
+            if (name.isBlank() || name.length() > 128) {
+                throw new IOException(path + " has an invalid tablebase name");
+            }
             int size = in.readInt();
+            if (size < 0 || size > MAX_ENTRIES) {
+                throw new IOException(path + " has an unsupported tablebase entry count: " + size);
+            }
 
             byte[] values = new byte[size];
             short[] distances = new short[size];
             for (int index = 0; index < size; index++) {
-                values[index] = in.readByte();
-                distances[index] = in.readShort();
+                byte value = in.readByte();
+                short distance = in.readShort();
+                if (value < UNKNOWN || value > INVALID || distance < 0) {
+                    throw new IOException(path + " has an invalid entry at index " + index);
+                }
+                values[index] = value;
+                distances[index] = distance;
+            }
+            if (in.read() != -1) {
+                throw new IOException(path + " contains trailing tablebase data");
             }
             return new Tablebase(name, values, distances);
         }

@@ -62,9 +62,15 @@ public final class RetrogradeSolver {
     private static final int TERMINAL_DRAW = 0;
     private static final int TERMINAL_WIN = 1;
     private static final int TERMINAL_LOSS = 2;
+    private static final int MAX_DOMAIN_SIZE = 2_000_000;
+    private static final long MAX_GRAPH_EDGES = 20_000_000L;
 
     public <M> Tablebase solve(TablebaseDomain<M> domain) {
         int size = domain.size();
+        if (size <= 0 || size > MAX_DOMAIN_SIZE) {
+            throw new IllegalArgumentException("tablebase domain size must be between 1 and "
+                    + MAX_DOMAIN_SIZE + ": " + size);
+        }
         int extended = size + 3;
         log.accept("solving " + domain.describe());
 
@@ -127,10 +133,10 @@ public final class RetrogradeSolver {
                 }
                 counts[index] = successors;
                 totalEdges += successors;
-            }
-
-            if (totalEdges > Integer.MAX_VALUE - 8) {
-                throw new IllegalStateException("domain too large: " + totalEdges + " edges");
+                if (totalEdges > MAX_GRAPH_EDGES) {
+                    throw new IllegalArgumentException("tablebase graph exceeds the "
+                            + MAX_GRAPH_EDGES + "-edge resource limit");
+                }
             }
 
             log.accept(String.format(

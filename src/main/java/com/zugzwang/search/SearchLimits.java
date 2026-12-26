@@ -3,23 +3,26 @@ package com.zugzwang.search;
 /**
  * What a search is allowed to spend.
  *
- * <p>All three limits apply at once and the first one reached ends the search. Depth alone
- * is not enough for a tournament and time alone is not enough for a test -- a test needs a
- * search that returns the same answer on a slow machine as on a fast one, which only a node
- * or depth limit gives.
+ * <p>Searches that enumerate the move tree use depth as a limit. Monte Carlo search
+ * uses the node budget as a playout count and defaults to one second when neither a
+ * playout count nor a time budget is given.
  */
 public record SearchLimits(int depth, long nodes, long millis) {
 
     public static final int MAX_DEPTH = 128;
 
     public SearchLimits {
-        if (depth <= 0) {
+        if (depth < 0 || depth > MAX_DEPTH || nodes < 0 || millis < 0) {
+            throw new IllegalArgumentException(
+                    "depth must be between 0 and " + MAX_DEPTH + "; other limits cannot be negative");
+        }
+        if (depth == 0) {
             depth = MAX_DEPTH;
         }
-        if (nodes <= 0) {
+        if (nodes == 0) {
             nodes = Long.MAX_VALUE;
         }
-        if (millis <= 0) {
+        if (millis == 0) {
             millis = Long.MAX_VALUE;
         }
     }
