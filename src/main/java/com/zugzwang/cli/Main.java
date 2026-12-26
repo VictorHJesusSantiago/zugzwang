@@ -444,7 +444,7 @@ public final class Main {
               --engine <spec>    the engine to use, default alphabeta
               --first <spec>     the engine moving first
               --second <spec>    the engine moving second, default mcts
-              --depth <n>        search depth, or perft depth
+              --depth <n>        alpha-beta, minimax, or perft depth
               --nodes <n>        node or playout budget
               --ms <n>           milliseconds per move
               --games <n>        games in a match, or self-play games for a book

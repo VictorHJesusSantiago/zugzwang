@@ -4,6 +4,7 @@ import com.zugzwang.core.Game;
 import com.zugzwang.core.Player;
 import com.zugzwang.core.Zobrist;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -39,6 +40,13 @@ import java.util.Random;
  * is not.
  */
 public final class OpeningBook {
+
+    private static final long MAX_FILE_BYTES = 16L * 1024 * 1024;
+    private static final int MAX_BOOK_ROWS = 250_000;
+    private static final int MAX_TOTAL_LINES = MAX_BOOK_ROWS + 100;
+    private static final int MAX_LINE_LENGTH = 4_096;
+    private static final int MAX_GAMES_PER_MOVE = 1_000_000;
+    private static final int MAX_MOVES_PER_POSITION = 1_024;
 
     private final String gameName;
     private final Map<Long, List<Entry>> positions = new HashMap<>();
@@ -101,6 +109,9 @@ public final class OpeningBook {
         }
 
         void record(double result) {
+            if (games() >= MAX_GAMES_PER_MOVE) {
+                throw new IllegalStateException("book entry reached the game-count limit");
+            }
             if (result > 0.75) {
                 wins++;
             } else if (result < 0.25) {
@@ -122,7 +133,7 @@ public final class OpeningBook {
     /** Every book move for a position, best first, or an empty list if it is not in the book. */
     public <M> List<Entry> entriesFor(Game<M> game) {
         List<Entry> entries = positions.get(game.hash());
-        return entries == null ? List.of() : entries;
+        return entries == null ? List.of() : List.copyOf(entries);
     }
 
     /**
@@ -158,11 +169,11 @@ public final class OpeningBook {
             return null;
         }
 
-        int total = 0;
+        long total = 0;
         for (Entry entry : entries) {
             total += Math.max(1, entry.weight);
         }
-        int pick = random.nextInt(total);
+        long pick = random.nextLong(total);
 
         for (Entry entry : entries) {
             pick -= Math.max(1, entry.weight);
@@ -193,6 +204,9 @@ public final class OpeningBook {
 
     /** Records that a move was played in a position, and how the game went for the mover. */
     public <M> void record(Game<M> game, M move, double resultForMover) {
+        if (!Double.isFinite(resultForMover) || resultForMover < 0.0 || resultForMover > 1.0) {
+            throw new IllegalArgumentException("result must be between 0.0 and 1.0");
+        }
         String notation = game.describe(move);
         List<Entry> entries = positions.computeIfAbsent(game.hash(), key -> new ArrayList<>());
 
@@ -201,6 +215,9 @@ public final class OpeningBook {
                 entry.record(resultForMover);
                 return;
             }
+        }
+        if (entries.size() >= MAX_MOVES_PER_POSITION) {
+            throw new IllegalStateException("book position reached the move-count limit");
         }
         Entry entry = new Entry(notation, 0, 0, 0, 0);
         entry.record(resultForMover);
@@ -266,6 +283,9 @@ public final class OpeningBook {
      * seed turns that into an error message.
      */
     public void save(Path path) throws IOException {
+        if (positions.size() > MAX_BOOK_ROWS || moveCount() > MAX_BOOK_ROWS) {
+            throw new IOException("opening book exceeds the supported row limit");
+        }
         sortEntries();
         StringBuilder text = new StringBuilder();
 
@@ -291,52 +311,115 @@ public final class OpeningBook {
     }
 
     public static OpeningBook load(Path path) throws IOException {
-        List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+        long fileSize = Files.size(path);
+        if (fileSize > MAX_FILE_BYTES) {
+            throw new IOException(path + " exceeds the 16 MiB opening-book limit");
+        }
         String gameName = "unknown";
         OpeningBook book = null;
+        boolean sawSeed = false;
+        Integer declaredPositions = null;
+        int lineNumber = 0;
+        int rows = 0;
 
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                continue;
-            }
-
-            if (trimmed.startsWith("game ")) {
-                gameName = trimmed.substring(5).trim();
-                book = new OpeningBook(gameName);
-                continue;
-            }
-            if (trimmed.startsWith("zobrist ")) {
-                long seed = Long.parseUnsignedLong(trimmed.substring(8).trim(), 16);
-                if (seed != Zobrist.SEED) {
-                    throw new IOException(path + " was written with Zobrist seed "
-                            + Long.toHexString(seed) + ", but this build uses "
-                            + Long.toHexString(Zobrist.SEED)
-                            + ". Every key in it would silently fail to match.");
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
+                if (lineNumber > MAX_TOTAL_LINES) {
+                    throw new IOException(path + " exceeds the opening-book line limit");
                 }
-                continue;
-            }
-            if (trimmed.startsWith("positions ")) {
-                continue;
-            }
+                if (line.length() > MAX_LINE_LENGTH) {
+                    throw new IOException(path + ":" + lineNumber + " exceeds the line limit");
+                }
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                    continue;
+                }
 
-            if (book == null) {
-                book = new OpeningBook(gameName);
-            }
-            String[] fields = trimmed.split("\\s+");
-            if (fields.length < 6) {
-                continue;
-            }
+                if (trimmed.startsWith("game ")) {
+                    if (book != null) {
+                        throw new IOException(path + ":" + lineNumber + " repeats the game header");
+                    }
+                    gameName = trimmed.substring(5).trim();
+                    if (gameName.isEmpty() || gameName.length() > 64) {
+                        throw new IOException(path + ":" + lineNumber + " has an invalid game name");
+                    }
+                    book = new OpeningBook(gameName);
+                    continue;
+                }
+                if (trimmed.startsWith("zobrist ")) {
+                    if (sawSeed) {
+                        throw new IOException(path + ":" + lineNumber + " repeats the Zobrist header");
+                    }
+                    try {
+                        long seed = Long.parseUnsignedLong(trimmed.substring(8).trim(), 16);
+                        if (seed != Zobrist.SEED) {
+                            throw new IOException(path + " was written with Zobrist seed "
+                                    + Long.toHexString(seed) + ", but this build uses "
+                                    + Long.toHexString(Zobrist.SEED)
+                                    + ". Every key in it would silently fail to match.");
+                        }
+                        sawSeed = true;
+                    } catch (NumberFormatException failure) {
+                        throw new IOException(path + ":" + lineNumber + " has an invalid Zobrist seed", failure);
+                    }
+                    continue;
+                }
+                if (trimmed.startsWith("positions ")) {
+                    try {
+                        int count = Integer.parseInt(trimmed.substring(10).trim());
+                        if (count < 0 || count > MAX_BOOK_ROWS) {
+                            throw new IOException(path + ":" + lineNumber + " has an invalid position count");
+                        }
+                        declaredPositions = count;
+                    } catch (NumberFormatException failure) {
+                        throw new IOException(path + ":" + lineNumber + " has an invalid position count", failure);
+                    }
+                    continue;
+                }
 
-            long key = Long.parseUnsignedLong(fields[0], 16);
-            Entry entry = new Entry(fields[1], Integer.parseInt(fields[2]),
-                    Integer.parseInt(fields[3]), Integer.parseInt(fields[4]),
-                    Integer.parseInt(fields[5]));
-            book.positions.computeIfAbsent(key, ignored -> new ArrayList<>()).add(entry);
+                if (++rows > MAX_BOOK_ROWS) {
+                    throw new IOException(path + " exceeds the opening-book row limit");
+                }
+                if (book == null) {
+                    throw new IOException(path + ":" + lineNumber + " is missing the game header");
+                }
+                String[] fields = trimmed.split("\\s+");
+                if (fields.length != 6) {
+                    throw new IOException(path + ":" + lineNumber + " has a malformed book row");
+                }
+
+                try {
+                    long key = Long.parseUnsignedLong(fields[0], 16);
+                    int weight = Integer.parseInt(fields[2]);
+                    int wins = Integer.parseInt(fields[3]);
+                    int draws = Integer.parseInt(fields[4]);
+                    int losses = Integer.parseInt(fields[5]);
+                    long games = (long) wins + draws + losses;
+                    if (weight < 1 || wins < 0 || draws < 0 || losses < 0
+                            || games < 1 || games > MAX_GAMES_PER_MOVE || weight != games) {
+                        throw new IOException(path + ":" + lineNumber + " has invalid book statistics");
+                    }
+                    List<Entry> entries = book.positions.computeIfAbsent(key, ignored -> new ArrayList<>());
+                    if (entries.size() >= MAX_MOVES_PER_POSITION) {
+                        throw new IOException(path + ":" + lineNumber + " exceeds the moves-per-position limit");
+                    }
+                    entries.add(new Entry(fields[1], weight, wins, draws, losses));
+                } catch (NumberFormatException failure) {
+                    throw new IOException(path + ":" + lineNumber + " has invalid numeric data", failure);
+                }
+            }
         }
 
         if (book == null) {
             throw new IOException(path + " has no book in it");
+        }
+        if (!sawSeed) {
+            throw new IOException(path + " is missing its Zobrist seed header");
+        }
+        if (declaredPositions != null && declaredPositions != book.positionCount()) {
+            throw new IOException(path + " position count does not match its entries");
         }
         book.sortEntries();
         return book;
