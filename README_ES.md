@@ -46,7 +46,7 @@
 
 ---
 
-## 📑 Índice
+## 📑 Tabla de Contenidos
 
 <details>
 <summary>▶️ <strong>Haga clic para expandir / contraer esta sección</strong></summary>
@@ -95,31 +95,36 @@
 
 </details>
 
-## 🌟 Resumen
+## 🌟 Visión General
 
 <details>
-<summary>▶️ <strong>Haga clic para expandir / contraer esta sección</strong></summary>
+<summary>Haga clic para expandir o contraer esta sección</summary>
 
-**zugzwang** es un motor de juegos generalizados: una interfaz abstracta `Game`; **ajedrez, damas inglesas, Othello, Go y tres en raya** implementándola; y cada algoritmo escrito una sola vez contra esa interfaz y nada más — alpha-beta con todo el andamiaje moderno, búsqueda por árbol de Monte Carlo con **RAVE** y propagación de prueba, **libros de apertura**, y **tablas de finales construidas por análisis retrógrado**.
-
-Agregar un juego lo hace jugable por todos los algoritmos aquí — no *"adaptado para"*, sino jugable, sin código nuevo en ninguna parte.
-
-> 🧩 **Principio central:** una única interfaz `Game` (35+ archivos, 5 juegos, 4 familias de búsqueda, 14 archivos de prueba).
-
-### 🎯 Objetivos del Sistema
-
-| Objetivo | Descripción |
-|----------|-------------|
-| 🎲 **Jugabilidad general** | Una interfaz, muchos juegos |
-| 🔍 **Búsqueda** | Alpha-beta + MCTS sobre la interfaz |
-| 📖 **Libros de apertura** | Constructor y motor de libro reutilizables |
-| 🏆 **Tablas de finales** | Resolución de finales por análisis retrógrado |
-| ⚔️ **Arena** | Partidas motor contra motor |
-
----
+Esta sección resume el propósito y los flujos del proyecto. Consulte también las descripciones de módulos existentes en este README.
 
 </details>
 
+
+---
+
+<div align="center">
+
+---
+
+### zugzwang · Motor GPG
+
+*Una interfaz. Cinco juegos. Todos los algoritmos aplicados — cero código nuevo.*
+
+[![Java](https://img.shields.io/badge/Hecho%20con-Java%2021-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Maven](https://img.shields.io/badge/Construido%20con-Maven-C71A36?style=flat-square&logo=apachemaven&logoColor=white)](https://maven.apache.org/)
+
+<br/>
+
+```
+"En zugzwang, cualquier jugada te empeora — así que busca la que no lo hace."
+```
+
+</div>
 ## 🏗️ Arquitectura del Sistema
 
 <details>
@@ -330,7 +335,7 @@ Cinco juegos implementan la interfaz abstracta `Game`: **ajedrez** (con función
 <summary>▶️ <strong>Haga clic para expandir / contraer esta sección</strong></summary>
 
 > [!NOTE]
-> El estado de las posiciones se representa vía hash Zobrist (`core/Zobrist`) y tableros por juego; no hay store persistente.
+> El estado de las posiciones se representa mediante hash Zobrist (`core/Zobrist`) y tableros por juego. Los libros de aperturas y las tablas de finales se pueden leer o guardar en archivos locales.
 
 | Entidad | Atributos |
 |---------|-----------|
@@ -388,11 +393,12 @@ flowchart LR
 
 ### Notas
 
-- Se ejecuta como motor/CLI puramente local; sin I/O de red, persistencia ni entrada externa más allá de comandos de consola.
-- Sin credenciales, secretos ni procesamiento de datos no confiables — la superficie de seguridad es mínima por diseño.
+- Se ejecuta como motor/CLI local y no abre un listener de red.
+- Acepta comandos de consola y archivos locales `.book` y `.tb`; estos formatos tienen límites de tamaño y validación estructural.
+- No requiere credenciales ni contiene secretos de aplicación.
 
 > [!WARNING]
-> Motor educativo; los parámetros de juego y las entradas de libro/tabla son confiables. Si se incrusta en sistemas multiusuario, valide todas las entradas.
+> Motor educativo. Los archivos de libros y tablas no están firmados; la validación estructural no demuestra que sus resultados sean confiables. Las aplicaciones que integren esta biblioteca deben aplicar sus propios controles de acceso a rutas y límites de recursos.
 
 ---
 
@@ -455,7 +461,7 @@ mvn test
 
 </details>
 
-## 📊 Métricas & Monitoreo
+## 📊 Métricas & Monitorización
 
 <details>
 <summary>▶️ <strong>Haga clic para expandir / contraer esta sección</strong></summary>
@@ -489,23 +495,27 @@ mvn test
 
 </details>
 
+### 🌟 Resumen
+
+<details>
+<summary>▶️ <strong>Haga clic para expandir / contraer esta sección</strong></summary>
+
+**zugzwang** es un motor de juegos generalizados: una interfaz abstracta `Game`; **ajedrez, damas inglesas, Othello, Go y tres en raya** implementándola; y cada algoritmo escrito una sola vez contra esa interfaz y nada más — alpha-beta con todo el andamiaje moderno, búsqueda por árbol de Monte Carlo con **RAVE** y propagación de prueba, **libros de apertura**, y **tablas de finales construidas por análisis retrógrado**.
+
+Agregar un juego lo hace jugable por todos los algoritmos aquí — no *"adaptado para"*, sino jugable, sin código nuevo en ninguna parte.
+
+> 🧩 **Principio central:** una única interfaz `Game` (35+ archivos, 5 juegos, 4 familias de búsqueda, 14 archivos de prueba).
+
+### 🎯 Objetivos del Sistema
+
+| Objetivo | Descripción |
+|----------|-------------|
+| 🎲 **Jugabilidad general** | Una interfaz, muchos juegos |
+| 🔍 **Búsqueda** | Alpha-beta + MCTS sobre la interfaz |
+| 📖 **Libros de apertura** | Constructor y motor de libro reutilizables |
+| 🏆 **Tablas de finales** | Resolución de finales por análisis retrógrado |
+| ⚔️ **Arena** | Partidas motor contra motor |
+
 ---
 
-<div align="center">
-
----
-
-### zugzwang · Motor GPG
-
-*Una interfaz. Cinco juegos. Todos los algoritmos aplicados — cero código nuevo.*
-
-[![Java](https://img.shields.io/badge/Hecho%20con-Java%2021-ED8B00?style=flat-square&logo=openjdk&logoColor=white)](https://openjdk.org/)
-[![Maven](https://img.shields.io/badge/Construido%20con-Maven-C71A36?style=flat-square&logo=apachemaven&logoColor=white)](https://maven.apache.org/)
-
-<br/>
-
-```
-"En zugzwang, cualquier jugada te empeora — así que busca la que no lo hace."
-```
-
-</div>
+</details>

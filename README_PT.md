@@ -388,11 +388,12 @@ flowchart LR
 
 ### Notas
 
-- Roda como motor/CLI puramente local; sem I/O de rede, persistência ou entrada externa além de comandos de console.
-- Sem credenciais, segredos ou processamento de dados não confiáveis — a superfície de segurança é mínima por design.
+- Roda como motor/CLI local e não abre um listener de rede.
+- Aceita comandos de console e arquivos locais `.book` e `.tb`; esses formatos têm limites de tamanho e validação estrutural.
+- Não exige credenciais nem contém segredos da aplicação.
 
 > [!WARNING]
-> Motor educacional; parâmetros de jogo e entradas de livro/tabela são confiáveis. Se embutido em sistemas multiusuário, valide todas as entradas.
+> Motor educacional. Arquivos de livro e tabela-base não são assinados; a validação estrutural não prova que seus resultados sejam confiáveis. Sistemas que incorporem esta biblioteca devem aplicar controles próprios de acesso a caminhos e limites de recursos.
 
 ---
 

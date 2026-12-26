@@ -330,7 +330,7 @@ Five games implement the abstract `Game` interface: **chess** (with an evaluatio
 <summary>▶️ <strong>Click to expand / collapse this section</strong></summary>
 
 > [!NOTE]
-> Position state is represented via Zobrist hashing (`core/Zobrist`) and per-game boards; no persistent store.
+> Position state is represented via Zobrist hashing (`core/Zobrist`) and per-game boards. Opening books and solved tablebases can be read from or written to local files.
 
 | Entity | Attributes |
 |--------|-----------|
@@ -388,11 +388,12 @@ flowchart LR
 
 ### Notes
 
-- Runs purely as a local engine/CLI; no network I/O, persistence or external input beyond console commands.
-- No credentials, secrets or untrusted data processing — security surface is minimal by design.
+- Runs as a local engine/CLI and does not open a network listener.
+- Accepts console input and optional local `.book` and `.tb` files; those file formats are bounded and structurally validated before use.
+- Does not require credentials or contain application secrets.
 
 > [!WARNING]
-> Educational engine; game parameters and book/tablebase inputs are trusted. If embedded into multi-user systems, validate all inputs.
+> Educational engine. Book and tablebase files are not signed, so structural validation does not prove their results are trustworthy. Applications embedding this library should apply their own path access controls and resource budgets.
 
 ---
 
